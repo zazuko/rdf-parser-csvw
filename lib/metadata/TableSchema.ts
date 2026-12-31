@@ -228,19 +228,20 @@ export default class TableSchema {
       return undefined
     }
 
-    if (column.valueUrl) {
-      return this.factory.namedNode(column.valueUrl.fill(row))
-    }
-
-    let value: string | undefined = column.titles.reduce((value, title) => {
+    const titles = column.valueUrl && !column.titles.length ? [column.name] : column.titles
+    const rawValue = titles.reduce((value, title) => {
       return value || row[title]
     }, '')
 
-    if (value === '') {
-      value = column.defaultValue
+    const value = rawValue === '' ? column.defaultValue : rawValue
+    const isNull = typeof value === 'undefined' || value === column.nullValue
+
+    // Virtual columns generate values without a source cell.
+    if (column.valueUrl && (column.virtual === 'true' || !isNull)) {
+      return this.factory.namedNode(column.valueUrl.fill(row))
     }
 
-    if (typeof value === 'undefined' || value === column.nullValue) {
+    if (isNull) {
       return undefined
     }
 
