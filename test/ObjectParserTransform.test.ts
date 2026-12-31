@@ -136,6 +136,34 @@ describe('ObjectParserTransform', function () {
     assert(object.equals(rdf.literal('not a date', rdf.ns.xsd.dateTime)))
   })
 
+  it('should skip null cells when expanding valueUrl', async function () {
+    const metadata = rdf.clownface()
+      .blankNode()
+      .addOut(rdf.ns.csvw.tableSchema, (table) => {
+        const column = table.blankNode()
+          .addOut(rdf.ns.csvw.title, 'ref')
+          .addOut(rdf.ns.csvw.valueUrl, 'http://example.org/{ref}')
+        const custom = table.blankNode()
+          .addOut(rdf.ns.csvw.title, 'code')
+          .addOut(rdf.ns.csvw.null, 'NA')
+          .addOut(rdf.ns.csvw.valueUrl, 'http://example.org/{code}')
+        table.addList(rdf.ns.csvw.column, [column, custom])
+      })
+    const parser = new ObjectParserTransform({
+      metadata: metadata.dataset,
+      factory: rdf,
+    })
+
+    parser.write({ line: 2, row: { ref: '123', code: 'NA' } })
+    parser.end({ line: 3, row: { ref: '', code: '456' } })
+
+    const dataset = await fromStream(rdf.dataset(), parser)
+    const refs = [...dataset.match(null, rdf.namedNode('#ref'))]
+    const codes = [...dataset.match(null, rdf.namedNode('#code'))]
+    assert.deepStrictEqual(refs.map((quad) => quad.object.value), ['http://example.org/123'])
+    assert.deepStrictEqual(codes.map((quad) => quad.object.value), ['http://example.org/456'])
+  })
+
   it('should try to parse date/time when given format', async function () {
     const input = new PassThrough({ objectMode: true })
     const metadata = rdf.clownface()
